@@ -19,6 +19,12 @@
       "title": "Give the agent a tool to open/close terminal-browser inside claude code",
       "description": "Adds an open/close tool the model can call to show a page in the browser pane. Off by default.",
       "default": false
+    },
+    "tabReuse": {
+      "type": "string",
+      "title": "Reuse the tab already showing a url instead of opening a new one",
+      "description": "url: one tab per url. url-without-fragment: urls that differ only after # share a tab. off: always open a new tab.",
+      "default": "url"
     }
   }
 }

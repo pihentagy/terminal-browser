@@ -63,12 +63,15 @@ You can configure the terminal-browser plugin to include a tool that claude can 
   "pluginConfigs": {
     "terminal-browser@terminal-browser": {
       "options": {
-        "agentTool": true
+        "agentTool": true,
+        "tabReuse": "url"
       }
     }
   }
 }
 ```
+
+`tabReuse` decides whether opening a url reuses a tab: `url` (default) reuses the tab opened for the same url, `url-without-fragment` ignores the part after `#`, and `off` always opens a new tab.
 
 
 ## terminal-browser plugin API

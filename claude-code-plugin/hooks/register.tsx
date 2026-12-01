@@ -33,6 +33,7 @@ const state = {
   token: null as string | null,
   open: false,
   pendingUrl: null as string | null,
+  pendingTabKey: undefined as string | undefined,
   region: null as { cols: number; rows: number } | null,
   last: null as BridgeState | null,
   frame: null as Frame | null,
@@ -197,6 +198,14 @@ async function watchBridge($: EngineInterface): Promise<void> {
   }
 }
 
+type TabReuse = 'url' | 'url-without-fragment' | 'off'
+let tabReuse: TabReuse = 'url'
+
+function tabKeyFor(url: string): string | undefined {
+  if (tabReuse === 'off') return undefined
+  return tabReuse === 'url' ? url : url.split('#')[0]
+}
+
 async function openBrowser($: EngineInterface, raw: string | null): Promise<{ ok: true; url: string } | { ok: false; error: string }> {
   if (state.port === null) {
     const started = await startBridge($)
@@ -205,12 +214,13 @@ async function openBrowser($: EngineInterface, raw: string | null): Promise<{ ok
   const alive = state.last?.alive === true
   const url = raw ? normalizeUrl(raw) : (alive && state.last?.url ? state.last.url : START_URL)
   state.pendingUrl = url
+  state.pendingTabKey = raw ? tabKeyFor(url) : undefined
   state.open = true
   await $.ui.open({ id: PANE, title: 'browser', focus: true, rows: 24 })
   $.ui.invalidate('ui.render')
   if (state.region) {
     state.pendingUrl = null
-    await post($, '/open', { url, ...state.region })
+    await post($, '/open', { url, tabKey: state.pendingTabKey, ...state.region })
   }
   return { ok: true, url }
 }
@@ -249,6 +259,7 @@ async function deliverAgentText($: EngineInterface): Promise<void> {
 
 export const register: Register = (on, options) => {
   const agentToolEnabled = options.agentTool === true
+  tabReuse = options.tabReuse === 'url-without-fragment' || options.tabReuse === 'off' ? options.tabReuse : 'url'
 
 // this is a hack because the plugin api does not allow $ or the result of next to be passed to functions
   on('engine.create', async ($, e, next) => {
@@ -343,7 +354,7 @@ export const register: Register = (on, options) => {
       if (state.pendingUrl) {
         const url = state.pendingUrl
         state.pendingUrl = null
-        await post($, '/open', { url, ...state.region })
+        await post($, '/open', { url, tabKey: state.pendingTabKey, ...state.region })
       } else {
         await post($, '/size', state.region)
       }

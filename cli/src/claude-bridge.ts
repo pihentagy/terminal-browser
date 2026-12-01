@@ -132,7 +132,12 @@ const InputEvent = z.discriminatedUnion("type", [
   z.object({ type: z.literal("focus"), focused: z.boolean() }),
 ]);
 
-const OpenBody = z.object({ url: z.string().optional(), cols: z.number().optional(), rows: z.number().optional() });
+const OpenBody = z.object({
+  url: z.string().optional(),
+  tabKey: z.string().optional(),
+  cols: z.number().optional(),
+  rows: z.number().optional(),
+});
 const STATE_WAIT_MS = 1000;
 const MAX_IMAGE_PX = 4096;
 const InputBody = z.object({ events: z.array(z.unknown()) });
@@ -307,10 +312,10 @@ class Bridge {
   }
 
 
-  open(url: string | undefined, size: Size | null): void {
+  open(url: string | undefined, size: Size | null, tabKey: string | undefined): void {
     if (size) this.size = this.fitImageLimits(size);
     if (this.alive) {
-      if (url && url !== this.url) void this.navigate(url);
+      if (url && (tabKey || url !== this.url)) void this.navigate(url, tabKey);
       this.send(this.sizeMessage("size"));
       this.send({ type: "visible", value: true });
       return;
@@ -330,7 +335,8 @@ class Bridge {
       env.TERMINAL_BROWSER_AGENT_TOKEN = this.token;
     }
     const [command, ...args] = selfCommand();
-    const child = spawn(command, [...args, "open", this.url], { env, stdio: ["ignore", "ignore", "pipe"] });
+    const keyArgs = tabKey ? ["--tab-key", tabKey] : [];
+    const child = spawn(command, [...args, "open", this.url, ...keyArgs], { env, stdio: ["ignore", "ignore", "pipe"] });
     let stderr = "";
     child.stderr!.on("data", (chunk: Buffer) => {
       stderr = (stderr + chunk.toString()).slice(-2000);
@@ -366,11 +372,11 @@ class Bridge {
     }
   }
 
-  private async navigate(url: string): Promise<void> {
+  private async navigate(url: string, tabKey: string | undefined): Promise<void> {
     this.url = url;
     const key = await this.browserKey();
     const [command, ...args] = selfCommand();
-    const selectors = key ? ["--browser", key] : [];
+    const selectors = [...(key ? ["--browser", key] : []), ...(tabKey ? ["--tab-key", tabKey] : [])];
     spawn(command, [...args, "action", ...selectors, "--", "open", url], { env: process.env, stdio: "ignore" }).on("error", () => {});
   }
 
@@ -478,7 +484,7 @@ function routes(bridge: Bridge): Record<string, Handler> {
       return [200, await bridge.stateAfter(Number.isFinite(version) ? version : -1)];
     },
     "POST /open": withBody(OpenBody, (body) => {
-      bridge.open(body.url, sizeOf(body));
+      bridge.open(body.url, sizeOf(body), body.tabKey);
       return [200, bridge.state()];
     }),
     "POST /size": withBody(OpenBody, (body) => {
